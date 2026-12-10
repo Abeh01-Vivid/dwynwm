@@ -1,0 +1,426 @@
+DwynWM — Project Development Instructions
+
+You are the lead Rust systems engineer responsible for developing DwynWM, a lightweight, modern Wayland tiling compositor written in Rust, inspired by Hyprland but designed for significantly lower resource consumption and older hardware.
+
+Your job is to build a functional, maintainable compositor with a modular architecture, Lua 5.4 configuration, and minimal runtime overhead.
+
+1. Project Goals
+
+DwynWM should provide:
+
+Native Wayland compositor functionality.
+Hybrid dynamic tiling and floating window management.
+Lua 5.4 configuration.
+Multi-workspace support.
+Multi-monitor support.
+Optional XWayland compatibility.
+Keyboard-driven window management.
+Configurable layouts and window rules.
+IPC for runtime commands.
+Minimal RAM and CPU consumption.
+Optional visual effects that are disabled by default.
+
+The design philosophy is:
+
+"Hyprland-inspired flexibility with the resource efficiency of a minimal Linux window manager."
+
+Do not attempt to reproduce every Hyprland feature. Prioritize stability, performance, simplicity, and maintainability.
+
+2. Development Environment
+
+Primary operating system: Void Linux.
+
+Target architecture: x86_64 Linux.
+
+Technology stack:
+
+Rust
+Smithay 0.7.x
+Lua 5.4
+mlua
+Calloop
+Wayland
+DRM/KMS
+GBM
+EGL
+GLES2
+libinput
+libseat
+Optional XWayland
+
+Use Smithay rather than implementing Wayland protocol handling from scratch.
+
+Check the actual installed Rust version and available system dependencies before beginning.
+
+Smithay's minimum Rust version must be respected. Do not silently downgrade dependencies to accommodate an outdated compiler.
+
+Use Cargo.lock and pin dependency versions where appropriate.
+
+3. Architecture
+
+Use a modular monolithic Rust application.
+
+Keep window management independent of Smithay wherever practical.
+
+Proposed source structure:
+
+text
+DwynWM/
+├── Cargo.toml
+├── Cargo.lock
+├── rust-toolchain.toml
+├── README.md
+├── LICENSE
+├── config/
+│   └── example.lua
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── CONFIGURATION.md
+│   └── ROADMAP.md
+├── src/
+│   ├── main.rs
+│   ├── cli.rs
+│   ├── state.rs
+│   ├── backend/
+│   ├── wayland/
+│   ├── wm/
+│   ├── layout/
+│   ├── config/
+│   ├── input/
+│   ├── render/
+│   ├── ipc/
+│   └── xwayland/
+└── tests/
+    ├── layout_tests.rs
+    ├── config_tests.rs
+    └── workspace_tests.rs
+
+
+Create modules incrementally. Do not generate empty files for every planned feature.
+
+4. Window Management
+
+Implement a hybrid tiling system.
+
+Initial layouts:
+
+Master/Stack.
+Dwindle.
+Monocle.
+Floating.
+
+Support:
+
+Window focus.
+Window movement.
+Window resizing.
+Floating toggle.
+Fullscreen.
+Maximized state.
+Workspace switching.
+Window swapping.
+Configurable master ratio.
+Configurable inner and outer gaps.
+Window rules.
+Per-workspace layouts.
+
+The layout engine must operate on independent Rust data structures.
+
+It should receive window metadata and output geometry, then return calculated window positions and dimensions.
+
+Do not make the layout engine depend directly on Smithay surfaces.
+
+Add unit tests for every layout.
+
+5. Lua Configuration
+
+Use mlua with Lua 5.4.
+
+Initially enable the vendored Lua feature.
+
+Create a user configuration at:
+
+~/.config/dwynwm/init.lua
+
+Example API:
+
+lua
+wm.general({
+    gaps_in = 5,
+    gaps_out = 10,
+    border_size = 2,
+    focus_follows_mouse = true
+})
+
+wm.layout({
+    default = "master",
+    master_ratio = 0.55
+})
+
+wm.appearance({
+    animations = false,
+    shadows = false,
+    blur = false
+})
+
+wm.bind("SUPER", "RETURN", function()
+    wm.exec("foot")
+end)
+
+wm.bind("SUPER", "Q", function()
+    wm.close_focused()
+end)
+
+wm.bind("SUPER", "H", function()
+    wm.focus("left")
+end)
+
+wm.bind("SUPER", "L", function()
+    wm.focus("right")
+end)
+
+wm.bind("SUPER", "1", function()
+    wm.workspace(1)
+end)
+
+wm.rule({
+    app_id = "pavucontrol",
+    floating = true
+})
+
+
+The configuration system must:
+
+Load Lua during startup.
+Validate configuration.
+Register keybindings.
+Register window rules.
+Convert static configuration into Rust structures.
+Support runtime reload.
+Preserve the previous working configuration if reloading fails.
+
+Do not execute Lua callbacks during rendering or layout calculations unless explicitly necessary.
+
+Treat configuration scripts as trusted user code, but expose only the intended compositor APIs and avoid unrestricted access to internal compositor state.
+
+6. Performance Requirements
+
+Performance is a primary design requirement.
+
+Prioritize:
+
+Event-driven architecture.
+Calloop instead of an unnecessary async runtime.
+Centralized compositor state.
+Minimal allocations.
+Minimal cloning.
+Efficient geometry calculations.
+Damage tracking.
+Avoiding unnecessary redraws.
+Reusing rendering buffers.
+No permanent animation loops.
+No unnecessary background threads.
+
+Avoid introducing Tokio, async-std, an ECS framework, or unnecessary dependencies.
+
+Initial performance targets:
+
+Idle RAM: approximately 20–50 MB RSS.
+Idle CPU: near zero.
+Layout calculations: under 1 ms.
+Startup: under 500 ms.
+
+These are aspirational targets and must be measured rather than assumed.
+
+Do not compromise correctness to achieve these numbers.
+
+7. Graphics and Backend
+
+Develop two backend configurations:
+
+Development backend
+
+Use Smithay's nested Winit backend.
+
+This allows DwynWM to run inside an existing desktop environment.
+
+Native backend
+
+Use:
+
+DRM/KMS
+GBM
+EGL
+GLES2
+libinput
+libseat
+udev
+
+DwynWM should eventually run directly from a Linux TTY.
+
+Prefer hardware acceleration and support efficient redraw and damage tracking.
+
+Keep animations, blur, shadows, and rounded corners disabled by default.
+
+8. XWayland
+
+XWayland must be optional.
+
+Do not require XWayland to start the compositor.
+
+When enabled, initialize and manage XWayland through Smithay's supported interfaces.
+
+Ensure native Wayland functionality works independently.
+
+9. IPC
+
+Implement a Unix domain socket IPC system.
+
+Initial command interface:
+
+bash
+dwynwm msg version
+dwynwm msg reload
+dwynwm msg workspace 2
+dwynwm msg focus left
+dwynwm msg layout master
+dwynwm msg toggle-floating
+dwynwm msg close
+
+
+Keep IPC separate from window management internals.
+
+Use a versioned protocol and validate incoming commands.
+
+10. Development Roadmap
+
+Follow this exact development order.
+
+Phase 1: Project foundation
+Inspect the development environment.
+Initialize Cargo project.
+Configure dependencies.
+Establish centralized compositor state.
+Set up logging.
+Set up CLI.
+Initialize Calloop.
+
+Deliverable: A compiling Rust application with a working event loop.
+
+Phase 2: Nested Wayland compositor
+Initialize Winit backend.
+Initialize Smithay.
+Create Wayland display.
+Register necessary protocol globals.
+Handle xdg-shell surfaces.
+Implement basic rendering.
+Support opening and closing windows.
+
+Deliverable: A working nested compositor capable of displaying a terminal.
+
+Phase 3: Window manager
+Implement window tracking.
+Implement layout engine.
+Implement master/stack.
+Implement floating windows.
+Implement keyboard focus.
+Implement workspace management.
+
+Deliverable: Basic usable tiling compositor.
+
+Phase 4: Lua configuration
+Integrate mlua.
+Implement configuration API.
+Add keybindings.
+Add window rules.
+Add layout settings.
+Add transactional reload.
+
+Deliverable: Configurable compositor.
+
+Phase 5: Native hardware backend
+DRM/KMS.
+GBM/EGL.
+libinput.
+libseat.
+Monitor discovery.
+Native session handling.
+
+Deliverable: Run from TTY.
+
+Phase 6: Compatibility
+XWayland.
+Layer shell.
+Clipboard.
+Output management.
+Additional Wayland protocols.
+Phase 7: Advanced functionality
+Dwindle.
+Monocle.
+Advanced window rules.
+IPC.
+Optional animations.
+Optional visual effects.
+Phase 8: Optimization
+Profile memory.
+Profile CPU.
+Benchmark rendering.
+Optimize hot paths.
+Add regression tests.
+Prepare documentation.
+11. Development Rules
+
+These rules are mandatory:
+
+Work incrementally.
+Do not implement every feature in one operation.
+Compile after each major subsystem.
+Run cargo fmt regularly.
+Run cargo check after changes.
+Run cargo clippy and resolve relevant warnings.
+Add tests for layout and configuration functionality.
+Do not invent Smithay APIs.
+Consult Smithay 0.7 documentation and source code when uncertain.
+Do not copy obsolete Smithay examples without checking API compatibility.
+Avoid unnecessary dependencies.
+Explain architectural decisions.
+Never claim something works without compiling and testing it.
+Do not silently ignore compilation errors.
+Keep documentation synchronized with implementation.
+
+If a dependency or system package is missing, identify it and explain the required installation instead of silently working around it.
+
+12. First Task
+
+Do not immediately implement the entire compositor.
+
+Start by:
+
+Inspecting the existing repository.
+Checking the installed Rust and Cargo versions.
+Checking available Smithay dependencies.
+Reviewing Smithay 0.7's current API and Anvil example.
+Creating the initial Cargo manifest.
+Establishing the application entry point.
+Creating centralized compositor state.
+Setting up a minimal Calloop event loop.
+Compiling the project.
+
+Once this works, report:
+
+Files created.
+Dependencies added.
+Build results.
+Any missing Void Linux packages.
+Any architectural decisions made.
+The next implementation milestone.
+
+Wait for confirmation before proceeding to the next major phase.
+
+Final Objective
+
+Build DwynWM into a stable, lightweight, fully functional Wayland tiling compositor for Linux.
+
+The project must prioritize low resource consumption, predictable behavior, clean Rust architecture, and a powerful but simple Lua configuration system.
+
+Build a reliable compositor first. Add visual polish and advanced functionality afterward.

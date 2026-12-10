@@ -1,0 +1,23 @@
+[package]
+name = "dwynwm"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "A lightweight Wayland tiling compositor"
+
+[features]
+default = ["nested"]
+nested = [
+    "smithay/backend_winit",
+    "smithay/desktop",
+    "smithay/renderer_gl",
+    "smithay/wayland_frontend",
+]
+
+[dependencies]
+calloop = { version = "0.14.5", features = ["signals"] }
+clap = { version = "4.6", features = ["derive"] }
+mlua = { version = "0.12.3", features = ["lua54", "vendored"] }
+smithay = { version = "0.7.0", default-features = false }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
