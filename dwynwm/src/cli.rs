@@ -30,6 +30,12 @@ pub struct Cli {
     #[arg(long, short = 'c', value_name = "PATH")]
     pub config: Option<PathBuf>,
 
+    /// Client to launch after the compositor socket is ready.
+    ///
+    /// The child inherits `WAYLAND_DISPLAY` pointing at DwynWM.
+    #[arg(long, value_name = "PROGRAM")]
+    pub command: Option<PathBuf>,
+
     /// Logging filter directive, for example `info` or `dwynwm=debug`.
     ///
     /// `RUST_LOG` takes precedence when it is set.
@@ -48,6 +54,7 @@ mod tests {
 
         assert_eq!(cli.backend, Backend::Nested);
         assert_eq!(cli.config, None);
+        assert_eq!(cli.command, None);
         assert_eq!(cli.log_level, "info");
     }
 
@@ -59,5 +66,12 @@ mod tests {
 
         assert_eq!(cli.backend, Backend::Native);
         assert_eq!(cli.config.unwrap().to_str(), Some("/tmp/init.lua"));
+    }
+
+    #[test]
+    fn parses_launch_command() {
+        let cli = Cli::try_parse_from(["dwynwm", "--command", "/usr/bin/alacritty"]).unwrap();
+
+        assert_eq!(cli.command.unwrap().to_str(), Some("/usr/bin/alacritty"));
     }
 }
